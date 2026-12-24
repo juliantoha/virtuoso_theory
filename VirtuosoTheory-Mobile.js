@@ -1659,9 +1659,10 @@ class VirtuosoTheory {
         
         piano.innerHTML = '';
         
-        // Reduced range for mobile
-        const startNote = this.isMobile ? 'C3' : 'C2';
-        const endNote = this.isMobile ? 'C5' : 'C6';
+        // Every device has the game's whole range. Where that is wider than the screen, followNotes() slides it
+        // to the octave being asked for.
+        const startNote = 'C2';
+        const endNote = 'C6';
         
         const noteToMidi = {
             'C2': 36, 'C#2': 37, 'D2': 38, 'D#2': 39, 'E2': 40, 'F2': 41, 'F#2': 42, 'G2': 43, 'G#2': 44, 'A2': 45, 'A#2': 46, 'B2': 47,
@@ -1857,6 +1858,25 @@ class VirtuosoTheory {
                 underglow.style.width = (this.pianoWidth + 40) + 'px';
             }
         }, 100);
+    }
+
+    // On a screen too narrow for the whole piano, slide it when a key this question needs is out of sight.
+    // It centers the octave, never the key itself, which would give the answer away.
+    followNotes() {
+        const scroller = document.querySelector('.piano-scroller');
+        if (!scroller || !this.expectedNotes.size || scroller.scrollWidth <= scroller.clientWidth) return;
+
+        const low = Math.min(...this.expectedNotes);
+        const high = Math.max(...this.expectedNotes);
+        const keyAt = (midi) => this.piano.querySelector(`[data-midi="${midi}"]`) || this.piano.lastElementChild;
+        const startOf = (key) => key.offsetLeft;
+        const endOf = (key) => key.offsetLeft + key.offsetWidth;
+
+        const now = scroller.scrollLeft;
+        const inView = startOf(keyAt(low)) >= now && endOf(keyAt(high)) <= now + scroller.clientWidth;
+        const middle = (startOf(keyAt(low - (low % 12))) + endOf(keyAt(high - (high % 12) + 11))) / 2;
+        // Setting it even when in view stops a slide still under way from the last question.
+        scroller.scrollLeft = inView ? now : middle - scroller.clientWidth / 2;
     }
 
     createKeyParticles(key, isBlack) {
@@ -3429,6 +3449,8 @@ class VirtuosoTheory {
             });
             this.displayNotesOnStaff(this.currentQuestion.notes);
         }
+
+        this.followNotes();
 
         // Update microphone input range filter to ignore notes far from expected answer
         if (this.inputManager) {
